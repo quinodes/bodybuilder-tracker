@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BodyBuilder Tracker</title>
-<script src="https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
   :root{
     --bg:#0f1115; --card:#1a1d24; --accent:#ff5a36; --accent2:#3ba0ff;
@@ -531,27 +530,9 @@ async function renderRoutines(){
   main.appendChild(tplCard);
 
   document.getElementById('dl-template').onclick = ()=>{
-    const wb = XLSX.utils.book_new();
-
-    // Hoja instrucciones
-    const instrData = [
-      ['COLUMNA','DESCRIPCION','EJEMPLO'],
-      ['Fase','Nombre de la fase o programa','Mi Rutina Verano'],
-      ['Dia','Nombre del dia de entrenamiento','Dia 1 - Pecho'],
-      ['RIR_Dia','RIR general del dia (puede ir vacio si cada ejercicio tiene el suyo)','1-2'],
-      ['Ejercicio','Nombre del ejercicio','Press de banco plano'],
-      ['Series','Formato: 4x8  o  12/10/8  o  3xFALLO  o  10 min','12/10/8'],
-      ['Recurso','Tecnica aplicada: Peso ascendente, Dropset, Bi-Serie, Slow negative, -','Peso ascendente'],
-      ['RIR','Repeticiones en reserva del ejercicio. 0=al fallo','1'],
-      ['Es_Info','TRUE si es calentamiento/cardio (sin registro de peso). FALSE o vacio = registra peso','FALSE'],
-    ];
-    const wsInstr = XLSX.utils.aoa_to_sheet(instrData);
-    wsInstr['!cols'] = [{wch:12},{wch:55},{wch:22}];
-    XLSX.utils.book_append_sheet(wb, wsInstr, 'INSTRUCCIONES');
-
-    // Hoja rutina con ejemplos
-    const rutData = [
+    const rows = [
       ['Fase','Dia','RIR_Dia','Ejercicio','Series','Recurso','RIR','Es_Info'],
+      ['','','','--- INSTRUCCIONES: completa las filas de abajo. Una fila = un ejercicio. Borra estas filas de ejemplo antes de importar o dejalas, la app las ignora si Ejercicio esta vacio ---','','','',''],
       ['Mi Rutina','Dia 1 - Pecho','1','Bici fija (calentamiento)','10 min','-','-','TRUE'],
       ['Mi Rutina','Dia 1 - Pecho','1','Press de banco plano','12/10/8','Peso ascendente','1','FALSE'],
       ['Mi Rutina','Dia 1 - Pecho','1','Press inclinado c/mancuernas','4x10','Peso ascendente + Ultima en dropset','1','FALSE'],
@@ -560,11 +541,12 @@ async function renderRoutines(){
       ['Mi Rutina','Dia 2 - Espalda','1','Remo c/barra parado','12/10/8','Peso ascendente','1','FALSE'],
       ['Mi Rutina','Dia 2 - Espalda','1','Tirones agarre amplio','12/10/8/6','Peso ascendente + Ultima en dropset','0','FALSE'],
     ];
-    const wsRut = XLSX.utils.aoa_to_sheet(rutData);
-    wsRut['!cols'] = [{wch:20},{wch:20},{wch:9},{wch:36},{wch:13},{wch:36},{wch:6},{wch:9}];
-    XLSX.utils.book_append_sheet(wb, wsRut, 'RUTINA');
-
-    XLSX.writeFile(wb, 'plantilla-rutina.xlsx');
+    const csv = '﻿' + rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\r\n');
+    const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'plantilla-rutina.csv'; a.click();
+    URL.revokeObjectURL(url);
     toast('Plantilla descargada ✅');
   };
 
@@ -574,7 +556,7 @@ async function renderRoutines(){
   importCard.innerHTML = `
     <div class="ex-name">⬆️ Cargar rutina desde Excel</div>
     <p class="muted">Subí tu Excel completado (hoja "RUTINA"). La app lo va a leer y agregar como una rutina nueva en la pestaña Entrenar.</p>
-    <input type="file" id="xlsx-file" accept=".xlsx,.xls" style="display:none">
+    <input type="file" id="xlsx-file" accept=".csv,.xlsx,.xls" style="display:none">
     <button class="btn-secondary" id="load-xlsx">📂 Seleccionar archivo Excel</button>
     <div id="import-status" style="margin-top:10px;font-size:13px;color:var(--muted);"></div>
   `;
@@ -587,43 +569,67 @@ async function renderRoutines(){
     const status = document.getElementById('import-status');
     status.textContent = 'Leyendo archivo...';
     try{
-      const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, {type:'array'});
-      const sheet = wb.Sheets['RUTINA'] || wb.Sheets[wb.SheetNames[0]];
-      const rows = XLSX.utils.sheet_to_json(sheet, {defval:''});
+      const text = await file.text();
+      const rows = parseCSV(text);
+      if(rows.length < 2){ status.textContent = '⚠️ El archivo está vacío.'; return; }
 
-      if(!rows.length){ status.textContent = '⚠️ El archivo está vacío o no tiene la hoja RUTINA.'; return; }
-
-      // Agrupar por Fase → Día → ejercicios
+      const headers = rows[0].map(h=>h.trim());
+      const idx = k => headers.indexOf(k);
       const phases = {};
-      rows.forEach(row=>{
-        const fase = String(row['Fase']||'').trim();
-        const dia  = String(row['Dia']||'').trim();
-        const ex   = String(row['Ejercicio']||'').trim();
-        if(!fase||!dia||!ex) return;
+      for(let i=1; i<rows.length; i++){
+        const r = rows[i];
+        const fase = (r[idx('Fase')]||'').trim();
+        const dia  = (r[idx('Dia')]||'').trim();
+        const ex   = (r[idx('Ejercicio')]||'').trim();
+        if(!fase||!dia||!ex) continue;
         if(!phases[fase]) phases[fase]={};
-        if(!phases[fase][dia]) phases[fase][dia]={rir:String(row['RIR_Dia']||'').trim(), ex:[]};
+        if(!phases[fase][dia]) phases[fase][dia]={rir:(r[idx('RIR_Dia')]||'').trim(), ex:[]};
         phases[fase][dia].ex.push({
           n: ex,
-          s: String(row['Series']||'').trim(),
-          r: String(row['Recurso']||'-').trim(),
-          rir: String(row['RIR']||'').trim(),
-          info: String(row['Es_Info']||'').trim().toUpperCase()==='TRUE',
+          s: (r[idx('Series')]||'').trim(),
+          r: (r[idx('Recurso')]||'-').trim(),
+          rir: (r[idx('RIR')]||'').trim(),
+          info: (r[idx('Es_Info')]||'').trim().toUpperCase()==='TRUE',
         });
-      });
+      }
 
-      let saved = 0;
+      const phaseNames = Object.keys(phases);
+      if(!phaseNames.length){ status.textContent = '⚠️ No se encontraron ejercicios válidos. Verificá que las columnas tengan los nombres correctos.'; return; }
+
       for(const [faseName, days] of Object.entries(phases)){
         await saveCustomRoutine({name: faseName, days});
-        saved++;
       }
-      status.innerHTML = `<span style="color:var(--good)">✅ ${saved} rutina(s) importada(s) correctamente. Ya aparecen en la pestaña Entrenar.</span>`;
+      status.innerHTML = `<span style="color:var(--good)">✅ ${phaseNames.length} rutina(s) importada(s). Ya aparecen en Entrenar.</span>`;
       toast('Rutina importada ✅');
       renderRoutines();
     }catch(err){
-      status.textContent = '❌ Error al leer el archivo: ' + err.message;
+      status.textContent = '❌ Error: ' + err.message;
     }
   };
+
+  function parseCSV(text){
+    const rows = [];
+    // strip BOM
+    text = text.replace(/^﻿/,'');
+    const lines = text.split(/\r?\n/);
+    for(const line of lines){
+      if(!line.trim()) continue;
+      const row = [];
+      let inQ = false, cur = '';
+      for(let i=0; i<line.length; i++){
+        const ch = line[i];
+        if(ch==='"'){
+          if(inQ && line[i+1]==='"'){ cur+='"'; i++; }
+          else inQ = !inQ;
+        } else if(ch===',' && !inQ){
+          row.push(cur); cur='';
+        } else cur+=ch;
+      }
+      row.push(cur);
+      rows.push(row);
+    }
+    return rows;
+  }
 
   // --- Rutinas importadas ---
   if(customs.length){
