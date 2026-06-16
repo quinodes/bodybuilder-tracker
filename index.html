@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BodyBuilder Tracker</title>
+<style>
+  :root{
+    --bg:#0f1115; --card:#1a1d24; --accent:#ff5a36; --accent2:#3ba0ff;
+    --text:#e8e8ec; --muted:#9aa0ad; --border:#2a2e38; --good:#3ecf6e; --warn:#ffcc4d;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding-bottom:70px;}
+  header{position:sticky;top:0;background:var(--bg);padding:14px 16px 10px;border-bottom:1px solid var(--border);z-index:10;}
+  h1{font-size:18px;margin:0 0 8px;}
+  nav{display:flex;gap:8px;}
+  nav button{flex:1;background:var(--card);border:1px solid var(--border);color:var(--text);padding:10px 6px;border-radius:8px;font-size:13px;}
+  nav button.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;}
+  main{padding:14px 16px;}
+  .breadcrumb{color:var(--muted);font-size:13px;margin-bottom:10px;}
+  .pill-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;}
+  .pill{background:var(--card);border:1px solid var(--border);padding:8px 12px;border-radius:20px;font-size:13px;cursor:pointer;}
+  .pill.active{background:var(--accent2);border-color:var(--accent2);color:#08121c;font-weight:600;}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:12px;}
+  .ex-name{font-weight:600;font-size:15px;margin-bottom:2px;}
+  .ex-meta{color:var(--muted);font-size:12px;margin-bottom:8px;line-height:1.5;}
+  .ex-meta b{color:var(--text);}
+  .sets{display:flex;flex-direction:column;gap:6px;}
+  .set-row{display:flex;align-items:center;gap:8px;}
+  .set-row span{width:46px;color:var(--muted);font-size:12px;}
+  .set-row input{flex:1;min-width:0;background:#10131a;border:1px solid var(--border);color:var(--text);padding:8px;border-radius:6px;font-size:14px;}
+  .info-row{color:var(--muted);font-size:13px;padding:6px 0;}
+  textarea{width:100%;background:#10131a;border:1px solid var(--border);color:var(--text);padding:8px;border-radius:6px;font-size:14px;min-height:60px;resize:vertical;}
+  .save-bar{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--border);padding:10px 16px;display:flex;gap:10px;}
+  .save-bar button{flex:1;background:var(--accent);color:#fff;border:none;padding:13px;border-radius:10px;font-size:15px;font-weight:600;}
+  .toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:var(--good);color:#04220e;padding:10px 18px;border-radius:8px;font-size:14px;font-weight:600;opacity:0;transition:opacity .3s;pointer-events:none;}
+  .toast.show{opacity:1;}
+  .hist-session{border-left:3px solid var(--accent2);padding-left:10px;margin-bottom:14px;}
+  .hist-date{font-weight:600;font-size:14px;}
+  .hist-tag{display:inline-block;font-size:11px;background:#10131a;border:1px solid var(--border);padding:2px 8px;border-radius:10px;margin-left:6px;color:var(--muted);}
+  .hist-ex{font-size:13px;margin:4px 0;}
+  .hist-ex .vals{color:var(--accent2);}
+  .cramp{color:var(--warn);}
+  .btn-secondary{background:var(--card);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-size:13px;}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;}
+  .checklist label{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:6px;color:var(--text);}
+  .muted{color:var(--muted);font-size:13px;}
+  .progress-table{width:100%;font-size:13px;border-collapse:collapse;}
+  .progress-table th,.progress-table td{padding:5px 6px;border-bottom:1px solid var(--border);text-align:left;}
+  select{background:#10131a;border:1px solid var(--border);color:var(--text);padding:8px;border-radius:6px;font-size:14px;width:100%;margin-bottom:10px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏋️ BodyBuilder Tracker</h1>
+  <nav>
+    <button id="tab-train" class="active">Entrenar</button>
+    <button id="tab-history">Historial</button>
+    <button id="tab-backup">Backup</button>
+  </nav>
+</header>
+<main id="main"></main>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------------- DATA ---------------- */
+const ROUTINE = {
+"Adaptación (Sem 1-2)": {
+  "Día 1 - Piernas": {rir:"1-2", ex:[
+    {n:"Bici fija (calentamiento)",s:"5 min",r:"-",info:true},
+    {n:"Prensa 45",s:"4x8",r:"Peso ascendente + Última en dropset"},
+    {n:"Gemelos en prensa 45",s:"3x20",r:"Contracción máxima 2 seg (tempo 1-2-1-2)"},
+    {n:"Estocadas c/mancuernas",s:"3x8",r:"-"},
+    {n:"Sentadillas c/mancuerna",s:"3x8",r:"-"},
+    {n:"Sillón de cuádriceps",s:"12/10/8/6",r:"Peso ascendente + Última en dropset"},
+    {n:"Camilla isquio/femoral",s:"12/10/8/6",r:"Peso ascendente"},
+    {n:"Sentadillas en smith (piernas adelantadas)",s:"3x8",r:"Slow negative (tempo 2-1-3-1)"},
+  ]},
+  "Día 2 - Espalda & Brazos": {rir:"1-2", ex:[
+    {n:"Dominadas (1ra serie libre)",s:"8/6/4",r:"Peso ascendente"},
+    {n:"Remo c/barra parado",s:"3x8",r:"Contracción máxima 2 seg (tempo 1-2-1-2)"},
+    {n:"Tirones agarre amplio (Pronación)",s:"12/10/8",r:"Peso ascendente + Última en dropset"},
+    {n:"Remo c/mancuernas en banco 45",s:"3x10",r:"-"},
+    {n:"Facepull en polea",s:"3x8",r:"-"},
+    {n:"Curl c/barra polea + Extensión tríceps polea",s:"3x10",r:"Bi-Serie (combinado)"},
+    {n:"Alternado bíceps + Press cerrado tríceps",s:"3x8",r:"Bi-Serie (combinado)"},
+    {n:"Antebrazo c/barra + Crunch colchoneta",s:"4x20",r:"Contracción máxima 2 seg (tempo 1-2-1-2)"},
+  ]},
+  "Día 3 - Pectoral & Hombros": {rir:"1-2", ex:[
+    {n:"Banco plano",s:"12/10/8",r:"Peso ascendente"},
+    {n:"Banco inclinado",s:"3x8",r:"Slow negative (tempo 2-1-3-1)"},
+    {n:"Cruces de poleas",s:"12/10/8",r:"Peso ascendente + Última en dropset"},
+    {n:"Fondos de pectoral c/peso",s:"8/6/4",r:"Peso ascendente"},
+    {n:"Vuelos laterales",s:"4x10",r:"Contracción máxima 1 seg"},
+    {n:"Press militar parado c/barra ó máquina",s:"3x8",r:"-"},
+    {n:"Posteriores en mariposa ó polea",s:"3x8",r:"-"},
+    {n:"Encogimiento de hombros c/mancuernas",s:"3x12",r:"Contracción máxima 2 seg (tempo 2-2-1-1)"},
+  ]},
+  "Día 4 - Piernas": {rir:"1-2", ex:[
+    {n:"Bici fija (calentamiento)",s:"5 min",r:"-",info:true},
+    {n:"Sentadillas en smith",s:"20/16/12",r:"Peso ascendente"},
+    {n:"Gemelos en smith",s:"4x20",r:"-"},
+    {n:"Sillón de cuádriceps",s:"12/10/8/6",r:"Peso ascendente"},
+    {n:"Peso muerto sumo",s:"12/10/8",r:"Peso ascendente"},
+    {n:"Prensa 45",s:"4x8",r:"Slow negative (tempo 1-2-1-2)"},
+    {n:"Camilla isquio",s:"3x10",r:"-"},
+    {n:"Elongación",s:"10 min",r:"-",info:true},
+  ]},
+},
+"Etapa 1 (Sem 3-5)": {
+  "Día 1 - Hombros": {ex:[
+    {n:"Vuelo unilateral en banco 45",s:"4x8",r:"-",rir:"1"},
+    {n:"Vuelos laterales sentado",s:"4x8",r:"Contracción máxima 1 seg",rir:"0"},
+    {n:"Elevaciones frontales c/barra (polea)",s:"3x8",r:"Última en Dropset",rir:"1"},
+    {n:"Posteriores en mariposa ó polea",s:"4x8",r:"Slow negative",rir:"1"},
+    {n:"Press militar c/barra ó Smith",s:"12/10/8",r:"Peso ascendente",rir:"0"},
+    {n:"Posteriores en banco 45",s:"3x12",r:"Contracción máxima 1 seg",rir:"1"},
+    {n:"Oblicuos: elevación lateral de cadera",s:"3x10",r:"-",rir:"-"},
+    {n:"Cardio en bici fija",s:"10 min",r:"-",info:true},
+  ]},
+  "Día 2 - Espalda & Bíceps": {ex:[
+    {n:"Dominadas (pronación semi abiertas)",s:"3xFALLO",r:"Contracción máxima 1 seg",rir:"0"},
+    {n:"Tirones en máquina/dorsalera (agarre neutro)",s:"12/10/8/6",r:"Peso ascendente",rir:"0"},
+    {n:"Vuelos de espalda en mariposa",s:"3x8",r:"-",rir:"1"},
+    {n:"Remo bajo (agarre amplio & neutro)",s:"12/10/8/6",r:"Peso asc. + Última en dropset",rir:"0"},
+    {n:"Remo c/barra parado (Supinación)",s:"3x8",r:"Slow negative (tempo 2-1-3-1)",rir:"1"},
+    {n:"Alternado bíceps en banco 45",s:"3x10",r:"-",rir:"1"},
+    {n:"Banco scott (unilateral) + Curl c/barra W",s:"3x8",r:"Bi-Serie",rir:"1"},
+    {n:"Cardio en bici fija",s:"10 min",r:"-",info:true},
+  ]},
+  "Día 3 - Piernas": {ex:[
+    {n:"Bici fija (calentamiento)",s:"5 min",r:"-",info:true},
+    {n:"Sillón de cuádriceps",s:"12/10/8",r:"Peso ascendente",rir:"1"},
+    {n:"Camilla isquio",s:"12/10/8",r:"Peso ascendente",rir:"1"},
+    {n:"Gemelos en máquina",s:"4x12",r:"Descanso corto",rir:"1"},
+    {n:"Prensa (Pies posición alta)",s:"3x8",r:"-",rir:"1"},
+    {n:"Prensa (Pies posición baja)",s:"3x8",r:"Última en Dropset",rir:"1"},
+    {n:"Sentadillas c/barra + c/mancuerna (2 y 2)",s:"4x12",r:"Bi-Serie",rir:"1"},
+  ]},
+  "Día 4 - Pectoral & Tríceps": {ex:[
+    {n:"Banco plano (Fuerza)",s:"20/15/6/1",r:"Peso ascendente",rir:"1 (última 0)"},
+    {n:"Banco inclinado c/mancuernas",s:"12/10/8/6",r:"Peso asc. (tempo 2-1-2-1)",rir:"1"},
+    {n:"Cruces de poleas (agarre bajo)",s:"3x10",r:"Contracción máxima 1 seg",rir:"1"},
+    {n:"Fondos de pectoral",s:"3xFALLO",r:"Slow negative (tempo 2-1-3-1)",rir:"0"},
+    {n:"Skull-crusher + Extensión tríceps soga",s:"3x8",r:"Bi-Serie",rir:"1"},
+    {n:"Extensión de tríceps c/barra (polea)",s:"12/10/8",r:"Peso asc. (tempo 2-2-2-1)",rir:"1"},
+    {n:"Crunch de oblicuos en colchoneta",s:"3x12",r:"-",rir:"-"},
+    {n:"Cardio en cinta",s:"10 min",r:"-",info:true},
+  ]},
+  "Día 5 (opcional) - Piernas": {ex:[
+    {n:"Bici fija (calentamiento)",s:"5 min",r:"-",info:true},
+    {n:"Sentadillas en smith",s:"10/8/6",r:"Peso asc. (tempo 2-1-2-1)",rir:"1"},
+    {n:"Prensa 45 (pies media/juntos/talones)",s:"12/10/8/6",r:"Peso asc. (tempo 2-1-2-1)",rir:"1"},
+    {n:"Gemelos en máquina (parado/sentado)",s:"3xFALLO",r:"Descanso corto",rir:"0"},
+    {n:"Aductor + Abductor (en máquina)",s:"3x8",r:"-",rir:"1"},
+    {n:"Sillón de cuádriceps",s:"20/15/12/8",r:"Peso asc. + Última dropset (tempo 2-2-2-1)",rir:"0"},
+    {n:"Curl de isquios (parado/sentado)",s:"3x12",r:"Contracción máxima 2 seg (tempo 2-2-2-1)",rir:"1"},
+  ]},
+},
+"Etapa 2 (Sem 6-8)": {
+  "Día 1 - Pectoral & Hombros": {ex:[
+    {n:"Banco plano c/mancuernas",s:"12/10/8/6",r:"Peso asc. (tempo 2-1-3-1)",rir:"1"},
+    {n:"Press de pectoral en máquina",s:"4x8",r:"(tempo 2-1-3-1)",rir:"1"},
+    {n:"Cruces de poleas agarre bajo",s:"4x8",r:"(tempo 2-1-2-1)",rir:"1"},
+    {n:"Press inclinado en smith",s:"8/6/4",r:"Peso asc. (tempo 2-1-3-1)",rir:"1"},
+    {n:"Vuelos laterales sentado + Elevación frontal c/disco",s:"4x8",r:"Bi-Serie (tempo 2-1-2-1)",rir:"1"},
+    {n:"Posteriores en polea cruzada",s:"4x10",r:"Contracción máx. 2 seg (tempo 2-2-2-1)",rir:"1-2"},
+    {n:"Crunch abdominal en polea",s:"3x12",r:"-",rir:"-"},
+    {n:"Cardio HIIT",s:"10 min",r:"-",info:true},
+  ]},
+  "Día 2 - Espalda & Brazos": {ex:[
+    {n:"Dominadas c/peso (Primera libre)",s:"8/6/4",r:"Peso asc. (tempo 2-1-2-1)",rir:"0"},
+    {n:"Tirones (agarre de remo)",s:"12/10/8/6",r:"Peso asc. + Última dropset (tempo 2-1-2-1)",rir:"0"},
+    {n:"Facepull",s:"4x10",r:"Contracción máxima 1 seg (tempo 2-1-2-1)",rir:"1-2"},
+    {n:"Remo bajo c/máquina supinación + Pronación",s:"8/6/4",r:"Peso asc. Bi-Serie (tempo 2-1-2-1)",rir:"0"},
+    {n:"Curl c/barra + Extensión tríceps (polea un brazo)",s:"3x8",r:"Bi-Serie (tempo 2-1-2-1)",rir:"1"},
+    {n:"Skull-crusher + Curl alternado c/mancuernas",s:"3x8",r:"Bi-Serie (tempo 2-1-2-1)",rir:"1"},
+    {n:"Crunch abdominal colchoneta (tipo bicicleta)",s:"3x12",r:"-",rir:"-"},
+    {n:"Cardio HIIT",s:"10 min",r:"-",info:true},
+  ]},
+  "Día 3 - Piernas": {ex:[
+    {n:"Bici fija (calentamiento)",s:"10 min",r:"-",info:true},
+    {n:"Sentadillas en smith",s:"12/10/8/6",r:"Peso asc. (tempo 2-1-2-1)",rir:"1"},
+    {n:"Camilla isquio",s:"12/10/8/6",r:"Peso asc. (tempo 2-1-2-1)",rir:"1"},
+    {n:"Sillón de cuádriceps",s:"12/10/8/6",r:"Peso asc. + Última dropset (tempo 2-1-2-1)",rir:"0"},
+    {n:"Hip thrust",s:"4x8",r:"(tempo 2-1-2-1)",rir:"1"},
+    {n:"Prensa 45 pies posición media + alta",s:"4x8",r:"Peso asc. Bi-Serie (tempo 2-1-2-1)",rir:"1"},
+    {n:"Gemelos en prensa",s:"4x12",r:"Contracción máxima 1 seg (tempo 2-1-2-1)",rir:"0"},
+    {n:"Estocadas c/mancuernas (caminando)",s:"8/6/4",r:"(tempo 2-1-2-1)",rir:"1"},
+  ]},
+  "Día 4 (invertido) - Pectoral & Hombros": {ex:[
+    {n:"Vuelos laterales",s:"12/10/8",r:"Peso asc. (tempo 2-1-2-1)",rir:"1"},
+    {n:"Press militar",s:"12/10/8/6",r:"Peso asc. (tempo 2-1-2-1)",rir:"1"},
+    {n:"Elevación unilateral en polea + Frontales",s:"4x8",r:"Bi-Serie (tempo 2-1-2-1)",rir:"1"},
+    {n:"Posteriores unilaterales en polea",s:"4x12",r:"(tempo 2-1-2-1)",rir:"1-2"},
+    {n:"Banco inclinado c/mancuernas",s:"12/10/8",r:"Peso asc. (tempo 2-1-3-1)",rir:"1"},
+    {n:"Cruces de poleas",s:"4x10",r:"Contracción máx. 1 seg (tempo 2-1-3-1)",rir:"1"},
+    {n:"Fondos de pectoral + Crunch oblicuos colchoneta",s:"3x8",r:"(tempo 2-1-2-1)",rir:"-"},
+    {n:"Cardio HIIT",s:"10 min",r:"-",info:true},
+  ]},
+  "Día 5 (invertido) - Espalda & Brazos": {ex:[
+    {n:"Banco scott",s:"4x8",r:"(tempo 2-1-2-1)",rir:"1-2"},
+    {n:"Fondos de tríceps",s:"4x8",r:"(tempo 2-1-2-1)",rir:"-"},
+    {n:"Martillo c/Mancuernas",s:"12/10/8/6",r:"Peso asc. (tempo 2-1-2-1)",rir:"0"},
+    {n:"Press cerrado (tríceps)",s:"12/10/8/6",r:"Peso asc. (tempo 2-1-2-1)",rir:"1"},
+    {n:"Dominadas (agarre neutro)",s:"3x8",r:"(tempo 2-1-2-1)",rir:"-"},
+    {n:"Tirones en máquina (Pronación)",s:"8/6/4",r:"Peso asc. (tempo 2-1-2-1)",rir:"0"},
+    {n:"Remo bajo en máquina (agarre neutro)",s:"4x8",r:"Contracción máx. 1 seg (tempo 2-1-2-1)",rir:"1"},
+    {n:"Cardio HIIT",s:"10 min",r:"-",info:true},
+  ]},
+  "Día 6 (opcional) - Piernas": {ex:[
+    {n:"Bici fija",s:"10 min",r:"-",info:true},
+    {n:"Sillón de cuádriceps",s:"12/10/8",r:"Peso asc. (tempo 2-1-2-1)",rir:"0"},
+    {n:"Peso muerto",s:"12/10/8",r:"Peso asc. (tempo 2-1-2-1)",rir:"1"},
+    {n:"Gemelos en máquina",s:"4x12",r:"Descanso corto (tempo 2-1-2-1)",rir:"0"},
+    {n:"Aductores + Abductores en máquina",s:"3x8",r:"(tempo 2-1-2-1)",rir:"1"},
+    {n:"Prensa (a un pie)",s:"3x8",r:"Última en Dropset (tempo 2-1-2-1)",rir:"1"},
+    {n:"Sentadillas Sumo",s:"4x12",r:"Slow negative (tempo 2-1-3-1)",rir:"1"},
+    {n:"Cardio HIIT",s:"10 min",r:"-",info:true},
+  ]},
+},
+};
+
+function numSets(spec){
+  if(/min/.test(spec)) return 0;
+  const parts = spec.split(/[\/x]/i).filter(p=>p.trim()!=='' && isNaN(p)===false || /FALLO/i.test(p));
+  // count tokens separated by / or x, ignoring leading multiplier descriptor oddities
+  const cleaned = spec.replace(/FALLO/i,'F');
+  const bySlash = cleaned.split('/');
+  if(bySlash.length>1) return bySlash.length;
+  const m = cleaned.match(/^(\d+)x/i);
+  if(m) return parseInt(m[1],10);
+  return 1;
+}
+
+/* ---------------- IndexedDB ---------------- */
+let db;
+function openDB(){
+  return new Promise((resolve,reject)=>{
+    const req = indexedDB.open('bodybuilder-tracker', 1);
+    req.onupgradeneeded = (e)=>{
+      const d = e.target.result;
+      if(!d.objectStoreNames.contains('sessions')){
+        d.createObjectStore('sessions',{keyPath:'id'});
+      }
+    };
+    req.onsuccess = (e)=>{ db = e.target.result; resolve(db); };
+    req.onerror = (e)=> reject(e);
+  });
+}
+function saveSession(session){
+  return new Promise((resolve,reject)=>{
+    const tx = db.transaction('sessions','readwrite');
+    tx.objectStore('sessions').put(session);
+    tx.oncomplete = ()=>resolve();
+    tx.onerror = (e)=>reject(e);
+  });
+}
+function getAllSessions(){
+  return new Promise((resolve,reject)=>{
+    const tx = db.transaction('sessions','readonly');
+    const req = tx.objectStore('sessions').getAll();
+    req.onsuccess = ()=>resolve(req.result.sort((a,b)=>b.id-a.id));
+    req.onerror = (e)=>reject(e);
+  });
+}
+function clearAllSessions(){
+  return new Promise((resolve,reject)=>{
+    const tx = db.transaction('sessions','readwrite');
+    tx.objectStore('sessions').clear();
+    tx.oncomplete = ()=>resolve();
+    tx.onerror = (e)=>reject(e);
+  });
+}
+
+/* ---------------- UI STATE ---------------- */
+let state = { phase:null, day:null };
+const main = document.getElementById('main');
+
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 1800);
+}
+
+function setTab(tab){
+  document.getElementById('tab-train').classList.toggle('active', tab==='train');
+  document.getElementById('tab-history').classList.toggle('active', tab==='history');
+  document.getElementById('tab-backup').classList.toggle('active', tab==='backup');
+  if(tab==='train') renderTrain();
+  if(tab==='history') renderHistory();
+  if(tab==='backup') renderBackup();
+}
+document.getElementById('tab-train').onclick = ()=>setTab('train');
+document.getElementById('tab-history').onclick = ()=>setTab('history');
+document.getElementById('tab-backup').onclick = ()=>setTab('backup');
+
+/* ---------------- RENDER: TRAIN ---------------- */
+function renderTrain(){
+  main.innerHTML = '';
+
+  const phaseRow = document.createElement('div');
+  phaseRow.className = 'pill-row';
+  Object.keys(ROUTINE).forEach(p=>{
+    const pill = document.createElement('div');
+    pill.className = 'pill' + (state.phase===p ? ' active':'');
+    pill.textContent = p;
+    pill.onclick = ()=>{ state.phase=p; state.day=null; renderTrain(); };
+    phaseRow.appendChild(pill);
+  });
+  main.appendChild(phaseRow);
+
+  if(!state.phase){ main.insertAdjacentHTML('beforeend','<p class="muted">Elegí una fase para empezar.</p>'); return; }
+
+  const days = ROUTINE[state.phase];
+  const dayRow = document.createElement('div');
+  dayRow.className = 'pill-row';
+  Object.keys(days).forEach(d=>{
+    const pill = document.createElement('div');
+    pill.className = 'pill' + (state.day===d ? ' active':'');
+    pill.textContent = d;
+    pill.onclick = ()=>{ state.day=d; renderTrain(); };
+    dayRow.appendChild(pill);
+  });
+  main.appendChild(dayRow);
+
+  if(!state.day){ main.insertAdjacentHTML('beforeend','<p class="muted">Elegí un día.</p>'); return; }
+
+  const dayData = days[state.day];
+  const sessionId = `${state.phase}__${state.day}__${todayStr()}`;
+
+  const form = document.createElement('div');
+  form.id = 'session-form';
+  dayData.ex.forEach((ex, idx)=>{
+    const card = document.createElement('div');
+    card.className = 'card';
+    const rir = ex.rir || dayData.rir || '-';
+    card.innerHTML = `
+      <div class="ex-name">${ex.n}</div>
+      <div class="ex-meta"><b>Series:</b> ${ex.s} &nbsp;|&nbsp; <b>Recurso:</b> ${ex.r} &nbsp;|&nbsp; <b>RIR:</b> ${rir}</div>
+    `;
+    if(ex.info){
+      card.innerHTML += `<div class="info-row">Sin registro de peso (calentamiento / cardio / elongación).</div>`;
+    } else {
+      const sets = numSets(ex.s);
+      const setsDiv = document.createElement('div');
+      setsDiv.className = 'sets';
+      for(let i=1;i<=sets;i++){
+        setsDiv.innerHTML += `
+          <div class="set-row">
+            <span>Serie ${i}</span>
+            <input type="number" inputmode="decimal" placeholder="Peso (kg)" data-ex="${idx}" data-set="${i}" data-field="weight">
+            <input type="number" inputmode="numeric" placeholder="Reps" data-ex="${idx}" data-set="${i}" data-field="reps">
+          </div>`;
+      }
+      card.appendChild(setsDiv);
+    }
+    form.appendChild(card);
+  });
+
+  const notesCard = document.createElement('div');
+  notesCard.className = 'card';
+  notesCard.innerHTML = `
+    <div class="ex-name">Notas de la sesión</div>
+    <div class="checklist">
+      <label><input type="checkbox" id="chk-cramps"> Tuve calambres</label>
+      <label><input type="checkbox" id="chk-preworkout" checked> Tomé Pump V8 antes</label>
+    </div>
+    <textarea id="session-notes" placeholder="¿Cómo te sentiste? ¿Comiste/hidrataste bien antes? Otras observaciones..."></textarea>
+  `;
+  form.appendChild(notesCard);
+  main.appendChild(form);
+
+  const saveBar = document.createElement('div');
+  saveBar.className = 'save-bar';
+  saveBar.innerHTML = `<button id="save-btn">💾 Guardar sesión de hoy</button>`;
+  main.appendChild(saveBar);
+
+  // preload existing session for today if exists
+  getAllSessions().then(all=>{
+    const existing = all.find(s=>s.id===sessionId);
+    if(existing) fillForm(existing);
+  });
+
+  document.getElementById('save-btn').onclick = async ()=>{
+    const session = collectForm(dayData, sessionId);
+    await saveSession(session);
+    toast('Sesión guardada ✅');
+  };
+}
+
+function todayStr(){
+  return new Date().toISOString().slice(0,10);
+}
+
+function collectForm(dayData, sessionId){
+  const inputs = document.querySelectorAll('#session-form input[type=number]');
+  const exData = {};
+  inputs.forEach(inp=>{
+    const exIdx = inp.dataset.ex, setIdx = inp.dataset.set, field = inp.dataset.field;
+    if(!exData[exIdx]) exData[exIdx] = {};
+    if(!exData[exIdx][setIdx]) exData[exIdx][setIdx] = {};
+    exData[exIdx][setIdx][field] = inp.value;
+  });
+  const exercises = dayData.ex.map((ex, idx)=>{
+    const sets = exData[idx] ? Object.keys(exData[idx]).sort((a,b)=>a-b).map(k=>({
+      set:Number(k), weight: exData[idx][k].weight||'', reps: exData[idx][k].reps||''
+    })) : [];
+    return { name: ex.n, series: ex.s, sets };
+  });
+  return {
+    id: sessionId,
+    date: todayStr(),
+    phase: state.phase,
+    day: state.day,
+    cramps: document.getElementById('chk-cramps').checked,
+    preworkout: document.getElementById('chk-preworkout').checked,
+    notes: document.getElementById('session-notes').value,
+    exercises
+  };
+}
+
+function fillForm(session){
+  document.getElementById('chk-cramps').checked = !!session.cramps;
+  document.getElementById('chk-preworkout').checked = !!session.preworkout;
+  document.getElementById('session-notes').value = session.notes || '';
+  session.exercises.forEach((ex, idx)=>{
+    ex.sets.forEach(s=>{
+      const wInp = document.querySelector(`input[data-ex="${idx}"][data-set="${s.set}"][data-field="weight"]`);
+      const rInp = document.querySelector(`input[data-ex="${idx}"][data-set="${s.set}"][data-field="reps"]`);
+      if(wInp) wInp.value = s.weight;
+      if(rInp) rInp.value = s.reps;
+    });
+  });
+}
+
+/* ---------------- RENDER: HISTORY ---------------- */
+async function renderHistory(){
+  main.innerHTML = '<p class="muted">Cargando historial...</p>';
+  const sessions = await getAllSessions();
+  if(sessions.length===0){ main.innerHTML = '<p class="muted">Todavía no guardaste ninguna sesión.</p>'; return; }
+
+  main.innerHTML = '';
+
+  // exercise progress selector
+  const exerciseNames = [...new Set(sessions.flatMap(s=>s.exercises.map(e=>e.name)))].sort();
+  const progressCard = document.createElement('div');
+  progressCard.className = 'card';
+  progressCard.innerHTML = `<div class="ex-name">📈 Progreso por ejercicio</div>`;
+  const sel = document.createElement('select');
+  sel.innerHTML = `<option value="">Elegí un ejercicio...</option>` + exerciseNames.map(n=>`<option value="${n}">${n}</option>`).join('');
+  progressCard.appendChild(sel);
+  const tableWrap = document.createElement('div');
+  progressCard.appendChild(tableWrap);
+  sel.onchange = ()=>{
+    if(!sel.value){ tableWrap.innerHTML=''; return; }
+    const rows = sessions.filter(s=>s.exercises.some(e=>e.name===sel.value && e.sets.length))
+      .map(s=>{
+        const ex = s.exercises.find(e=>e.name===sel.value);
+        const setsStr = ex.sets.map(st=>`${st.weight||'-'}kg x${st.reps||'-'}`).join(', ');
+        return `<tr><td>${s.date}</td><td>${setsStr}</td></tr>`;
+      });
+    tableWrap.innerHTML = rows.length ? `<table class="progress-table"><tr><th>Fecha</th><th>Series (peso x reps)</th></tr>${rows.join('')}</table>` : '<p class="muted">Sin registros de peso para este ejercicio.</p>';
+  };
+  main.appendChild(progressCard);
+
+  // session list
+  sessions.forEach(s=>{
+    const div = document.createElement('div');
+    div.className = 'hist-session';
+    const loggedEx = s.exercises.filter(e=>e.sets.length);
+    div.innerHTML = `
+      <div class="hist-date">${s.date} <span class="hist-tag">${s.phase}</span><span class="hist-tag">${s.day}</span>
+      ${s.cramps ? '<span class="hist-tag cramp">⚠ calambres</span>' : ''}</div>
+      ${s.notes ? `<div class="muted">📝 ${s.notes}</div>` : ''}
+      ${loggedEx.map(e=>`<div class="hist-ex">${e.name}: <span class="vals">${e.sets.map(st=>`${st.weight||'-'}x${st.reps||'-'}`).join(', ')}</span></div>`).join('')}
+    `;
+    main.appendChild(div);
+  });
+}
+
+/* ---------------- RENDER: BACKUP ---------------- */
+async function renderBackup(){
+  main.innerHTML = `
+    <div class="card">
+      <div class="ex-name">Backup de tus datos</div>
+      <p class="muted">Tus sesiones se guardan en este navegador (IndexedDB), más robusto que localStorage. Aún así, te recomendamos exportar un backup cada tanto y guardarlo en Drive/email, así nunca perdés el progreso.</p>
+      <div class="row">
+        <button class="btn-secondary" id="export-btn">⬇️ Exportar backup (JSON)</button>
+      </div>
+      <div class="row">
+        <input type="file" id="import-file" accept="application/json" style="display:none">
+        <button class="btn-secondary" id="import-btn">⬆️ Importar backup</button>
+      </div>
+      <div class="row">
+        <button class="btn-secondary" id="clear-btn" style="color:#ff6b6b;">🗑️ Borrar todos los datos</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('export-btn').onclick = async ()=>{
+    const sessions = await getAllSessions();
+    const blob = new Blob([JSON.stringify(sessions, null, 2)], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bodybuilder-backup-${todayStr()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast('Backup descargado ✅');
+  };
+  document.getElementById('import-btn').onclick = ()=> document.getElementById('import-file').click();
+  document.getElementById('import-file').onchange = async (e)=>{
+    const file = e.target.files[0];
+    if(!file) return;
+    const text = await file.text();
+    try{
+      const sessions = JSON.parse(text);
+      for(const s of sessions) await saveSession(s);
+      toast('Backup importado ✅');
+    }catch(err){
+      toast('Error al importar el archivo');
+    }
+  };
+  document.getElementById('clear-btn').onclick = async ()=>{
+    if(confirm('¿Seguro que querés borrar TODAS las sesiones guardadas? Esta acción no se puede deshacer.')){
+      await clearAllSessions();
+      toast('Datos borrados');
+    }
+  };
+}
+
+/* ---------------- INIT ---------------- */
+openDB().then(()=>{
+  state.phase = Object.keys(ROUTINE)[0];
+  renderTrain();
+});
+</script>
+</body>
+</html>
